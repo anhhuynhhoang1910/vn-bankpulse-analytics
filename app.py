@@ -23,7 +23,7 @@ EDITORIAL_CSS = """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap');
 
-#MainMenu, footer, [data-testid="stToolbar"] {visibility: hidden;}
+#MainMenu, footer {visibility: hidden;}
 
 html, body, [class*="css"] {
     font-family: 'Be Vietnam Pro', sans-serif;
@@ -35,7 +35,7 @@ html, body, [class*="css"] {
 }
 
 .block-container {
-    padding-top: 1.5rem;
+    padding-top: 3rem;
     padding-bottom: 2.5rem;
     max-width: 1320px;
 }
