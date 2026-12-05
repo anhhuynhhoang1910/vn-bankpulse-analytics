@@ -1,0 +1,57 @@
+{
+  "version": "1.0.0",
+  "effective_date": "2026-12-05",
+  "rules": {
+    "RF-01": {
+      "name": "Chất lượng tài sản suy giảm",
+      "type": "RED_FLAG",
+      "enabled": true,
+      "requires_notes": true,
+      "npl_yoy_increase_pp": 0.5,
+      "llr_yoy_decrease_pp": -10.0,
+      "unit": "điểm phần trăm (pp)"
+    },
+    "RF-02": {
+      "name": "Áp lực huy động tương đối",
+      "type": "RED_FLAG",
+      "enabled": true,
+      "requires_notes": false,
+      "credit_minus_deposit_pp": 5.0,
+      "ldr_yoy_increase_pp": 3.0,
+      "unit": "điểm phần trăm (pp)"
+    },
+    "RF-03": {
+      "name": "Suy giảm CASA",
+      "type": "RED_FLAG",
+      "enabled": true,
+      "requires_notes": true,
+      "casa_qoq_decrease_pp": -2.0,
+      "unit": "điểm phần trăm (pp)"
+    },
+    "RF-04": {
+      "name": "Hiệu quả vận hành suy giảm",
+      "type": "RED_FLAG",
+      "enabled": true,
+      "requires_notes": false,
+      "cir_yoy_increase_pp": 2.0,
+      "toi_yoy_max_pct": 2.0,
+      "unit": "điểm phần trăm (pp) & %"
+    },
+    "RF-05": {
+      "name": "Chất lượng tăng trưởng lợi nhuận",
+      "type": "RED_FLAG",
+      "enabled": true,
+      "requires_notes": false,
+      "lnst_minus_nii_yoy_pp": 15.0,
+      "unit": "điểm phần trăm (pp)"
+    },
+    "POS-01": {
+      "name": "Tín hiệu tích cực về sinh lời & hiệu quả",
+      "type": "POSITIVE",
+      "enabled": true,
+      "requires_notes": false,
+      "nim_yoy_increase_pp": 0.1,
+      "unit": "điểm phần trăm (pp)"
+    }
+  }
+}

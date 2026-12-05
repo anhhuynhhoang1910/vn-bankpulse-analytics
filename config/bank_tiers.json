@@ -1,0 +1,47 @@
+{
+  "version": "1.0.0",
+  "effective_date": "2026-12-05",
+  "updated_by": "MVP_Owner",
+  "tiers": [
+    {
+      "ticker": "VCB",
+      "bank_name": "Ngân hàng TMCP Ngoại thương Việt Nam",
+      "size_tier": "Big3_State",
+      "ownership": "Nhà nước chi phối",
+      "business_model": "Ngân hàng bán buôn & bán lẻ quy mô lớn",
+      "reason": "Nhóm NHTM có vốn nhà nước chi phối, tổng tài sản trên 2 triệu tỷ"
+    },
+    {
+      "ticker": "TCB",
+      "bank_name": "Ngân hàng TMCP Kỹ thương Việt Nam",
+      "size_tier": "Large_Private",
+      "ownership": "Tư nhân",
+      "business_model": "Bán lẻ, khách hàng doanh nghiệp lớn & thu phí",
+      "reason": "NHTM cổ phần tư nhân quy mô lớn"
+    },
+    {
+      "ticker": "MBB",
+      "bank_name": "Ngân hàng TMCP Quân đội",
+      "size_tier": "Large_Private",
+      "ownership": "Tư nhân",
+      "business_model": "Đa năng bán lẻ & doanh nghiệp",
+      "reason": "NHTM cổ phần tư nhân quy mô lớn"
+    },
+    {
+      "ticker": "ABB",
+      "bank_name": "Ngân hàng TMCP An Bình",
+      "size_tier": "Mid_Small_Private",
+      "ownership": "Tư nhân",
+      "business_model": "Bán lẻ & SME",
+      "reason": "NHTM cổ phần quy mô vừa và nhỏ"
+    },
+    {
+      "ticker": "NAB",
+      "bank_name": "Ngân hàng TMCP Nam Á",
+      "size_tier": "Mid_Small_Private",
+      "ownership": "Tư nhân",
+      "business_model": "Bán lẻ & SME",
+      "reason": "NHTM cổ phần quy mô vừa và nhỏ"
+    }
+  ]
+}

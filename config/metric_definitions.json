@@ -1,0 +1,109 @@
+{
+  "metric_version": "2.0.0",
+  "metrics": [
+    {
+      "code": "NIM",
+      "name": "Biên lãi ròng (NIM)",
+      "formula": "Thu nhập lãi thuần TTM / Tài sản sinh lời bình quân",
+      "unit": "%",
+      "tier": "Core",
+      "active_in_mvp": true
+    },
+    {
+      "code": "NON_NII_TOI",
+      "name": "Tỷ trọng thu nhập ngoài lãi (Non-NII / TOI)",
+      "formula": "(TOI TTM - Thu nhập lãi thuần TTM) / TOI TTM",
+      "unit": "%",
+      "tier": "Core",
+      "active_in_mvp": true
+    },
+    {
+      "code": "ROA",
+      "name": "Tỷ suất sinh lời trên tổng tài sản (ROA)",
+      "formula": "LNST TTM / Tổng tài sản bình quân",
+      "unit": "%",
+      "tier": "Core",
+      "active_in_mvp": true
+    },
+    {
+      "code": "ROE",
+      "name": "Tỷ suất sinh lời trên vốn chủ sở hữu (ROE)",
+      "formula": "LNST cổ đông công ty mẹ TTM / VCSH thuộc cổ đông công ty mẹ bình quân",
+      "unit": "%",
+      "tier": "Core",
+      "active_in_mvp": true
+    },
+    {
+      "code": "CASA",
+      "name": "Tỷ lệ tiền gửi không kỳ hạn (CASA)",
+      "formula": "Tiền gửi không kỳ hạn / Tổng tiền gửi khách hàng",
+      "unit": "%",
+      "tier": "Note-dependent",
+      "active_in_mvp": false
+    },
+    {
+      "code": "CIR",
+      "name": "Tỷ lệ chi phí hoạt động trên thu nhập (CIR)",
+      "formula": "|Chi phí hoạt động TTM| / TOI TTM",
+      "unit": "%",
+      "tier": "Core",
+      "active_in_mvp": true
+    },
+    {
+      "code": "COF",
+      "name": "Chi phí vốn (COF)",
+      "formula": "Chi phí lãi TTM / Nguồn vốn chịu lãi bình quân",
+      "unit": "%",
+      "tier": "Conditional",
+      "active_in_mvp": false
+    },
+    {
+      "code": "NPL",
+      "name": "Tỷ lệ nợ xấu (NPL)",
+      "formula": "(Nợ nhóm 3 + 4 + 5) / Tổng dư nợ cho vay khách hàng gộp",
+      "unit": "%",
+      "tier": "Note-dependent",
+      "active_in_mvp": false
+    },
+    {
+      "code": "LLR",
+      "name": "Tỷ lệ bao phủ nợ xấu (LLR)",
+      "formula": "Dự phòng rủi ro cho vay / Nợ xấu nhóm 3-5",
+      "unit": "%",
+      "tier": "Note-dependent",
+      "active_in_mvp": false
+    },
+    {
+      "code": "CREDIT_COST",
+      "name": "Chi phí tín dụng (Credit Cost)",
+      "formula": "Chi phí dự phòng RRTD TTM / Dư nợ cho vay bình quân",
+      "unit": "%",
+      "tier": "Conditional",
+      "active_in_mvp": true
+    },
+    {
+      "code": "CREDIT_GROWTH",
+      "name": "Tăng trưởng tín dụng (YoY)",
+      "formula": "(Dư nợ cho vay kỳ này / Dư nợ cùng kỳ năm trước) - 1",
+      "unit": "%",
+      "tier": "Core",
+      "active_in_mvp": true
+    },
+    {
+      "code": "DEPOSIT_GROWTH",
+      "name": "Tăng trưởng huy động (YoY)",
+      "formula": "(Tiền gửi khách hàng kỳ này / Tiền gửi cùng kỳ năm trước) - 1",
+      "unit": "%",
+      "tier": "Core",
+      "active_in_mvp": true
+    },
+    {
+      "code": "LDR_ANALYTICAL",
+      "name": "Tỷ lệ cho vay / tiền gửi (LDR phân tích)",
+      "formula": "Dư nợ cho vay khách hàng / Tiền gửi khách hàng (không phải LDR pháp lý NHNN)",
+      "unit": "%",
+      "tier": "Core",
+      "active_in_mvp": true
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "mvp_banks": [
+    {
+      "ticker": "VCB",
+      "bank_name": "Ngân hàng TMCP Ngoại thương Việt Nam",
+      "exchange": "HOSE",
+      "ownership": "SOCB",
+      "tier_hint": "Big3_State",
+      "active": true
+    },
+    {
+      "ticker": "TCB",
+      "bank_name": "Ngân hàng TMCP Kỹ thương Việt Nam",
+      "exchange": "HOSE",
+      "ownership": "Private",
+      "tier_hint": "Large_Private",
+      "active": true
+    },
+    {
+      "ticker": "MBB",
+      "bank_name": "Ngân hàng TMCP Quân đội",
+      "exchange": "HOSE",
+      "ownership": "Private",
+      "tier_hint": "Large_Private",
+      "active": true
+    },
+    {
+      "ticker": "ABB",
+      "bank_name": "Ngân hàng TMCP An Bình",
+      "exchange": "UPCOM",
+      "ownership": "Private",
+      "tier_hint": "Mid_Small_Private",
+      "active": true
+    },
+    {
+      "ticker": "NAB",
+      "bank_name": "Ngân hàng TMCP Nam Á",
+      "exchange": "HOSE",
+      "ownership": "Private",
+      "tier_hint": "Mid_Small_Private",
+      "active": true
+    }
+  ]
+}
