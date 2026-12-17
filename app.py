@@ -1,4 +1,5 @@
 import json
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -7,9 +8,12 @@ from plotly.subplots import make_subplots
 import streamlit as st
 from rapidfuzz import process
 
-from src.reporting.export_excel import build_excel_report_bytes
-
 ROOT_DIR = Path(__file__).resolve().parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from scripts.export_report import build_excel_report_bytes
+
 PROCESSED_DIR = ROOT_DIR / "data" / "processed"
 CONFIG_DIR = ROOT_DIR / "config"
 
@@ -217,6 +221,21 @@ button:focus-visible, input:focus-visible, select:focus-visible {
     border-top: 1px solid #E5E0D6;
     padding-top: 0.5rem;
     margin-top: 1rem;
+}
+.takeaway-box {
+    background-color: #F2EFE9;
+    border-left: 3px solid #8C1D40;
+    padding: 0.7rem 0.85rem;
+    margin-bottom: 1rem;
+    font-size: 0.85rem;
+    line-height: 1.5;
+}
+.takeaway-box ul {
+    margin: 0.35rem 0 0 1.1rem;
+    padding: 0;
+}
+.takeaway-box li {
+    margin-bottom: 0.3rem;
 }
 
 /* Tabs tối giản kiểu báo tài chính */
@@ -446,6 +465,38 @@ with tab1:
             st.markdown(table_html, unsafe_allow_html=True)
 
         with col_side:
+            st.markdown('<div class="section-heading">Nhận định nhanh (Analyst Takeaways)</div>', unsafe_allow_html=True)
+            takeaways = []
+            nim_diff = get_bench_val("NIM", "diff_vs_mvp_median")
+            roa_diff = get_bench_val("ROA", "diff_vs_mvp_median")
+            cir_diff = get_bench_val("CIR", "diff_vs_mvp_median")
+            if pd.notna(r["NIM"]) and pd.notna(nim_diff) and pd.notna(r["ROA"]) and pd.notna(roa_diff):
+                nim_pos = "cao hơn" if nim_diff >= 0 else "thấp hơn"
+                roa_pos = "vượt" if roa_diff >= 0 else "thấp hơn"
+                takeaways.append(
+                    f"<b>Sinh lời lõi:</b> NIM đạt <b>{r['NIM']:.2f}%</b> ({nim_pos} trung vị {abs(nim_diff):.2f} pp) và ROA đạt <b>{r['ROA']:.2f}%</b> ({roa_pos} trung vị {abs(roa_diff):.2f} pp)."
+                )
+            if pd.notna(r["CIR"]) and pd.notna(cir_diff):
+                cir_pos = "tối ưu hơn" if cir_diff <= 0 else "cao hơn"
+                takeaways.append(
+                    f"<b>Hiệu quả chi phí:</b> CIR ở mức <b>{r['CIR']:.2f}%</b> ({cir_pos} trung vị {abs(cir_diff):.2f} pp)."
+                )
+            if pd.notna(r["CREDIT_GROWTH"]) and pd.notna(r["DEPOSIT_GROWTH"]) and pd.notna(r["LDR_ANALYTICAL"]):
+                cg_gap = r["CREDIT_GROWTH"] - r["DEPOSIT_GROWTH"]
+                takeaways.append(
+                    f"<b>Cân đối vốn:</b> Tín dụng tăng <b>{r['CREDIT_GROWTH']:.2f}%</b> vs huy động <b>{r['DEPOSIT_GROWTH']:.2f}%</b> (chênh {cg_gap:+.2f} pp), LDR phân tích ở mức <b>{r['LDR_ANALYTICAL']:.2f}%</b>."
+                )
+            if pd.notna(r["NON_NII_TOI"]) and pd.notna(r["CREDIT_COST"]):
+                takeaways.append(
+                    f"<b>Cấu trúc thu nhập &amp; dự phòng:</b> Ngoài lãi đóng góp <b>{r['NON_NII_TOI']:.2f}%</b> TOI; chi phí tín dụng TTM ở mức <b>{r['CREDIT_COST']:.2f}%</b>."
+                )
+
+            if takeaways:
+                bullets = "".join(f"<li>{item}</li>" for item in takeaways)
+                st.markdown(f'<div class="takeaway-box"><ul>{bullets}</ul></div>', unsafe_allow_html=True)
+            else:
+                st.markdown('<div class="takeaway-box">Chưa đủ dữ liệu TTM ở kỳ đầu để tổng hợp nhận định.</div>', unsafe_allow_html=True)
+
             st.markdown('<div class="section-heading">Tín hiệu sàng lọc</div>', unsafe_allow_html=True)
             triggered = sig_cur[sig_cur["status"] == "TRIGGERED"]
             insufficient = sig_cur[sig_cur["status"] == "INSUFFICIENT_DATA"]

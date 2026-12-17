@@ -1,26 +1,92 @@
+"""Bước 4: Đối chiếu nhóm tương đồng (Peer Benchmark) và sàng lọc tín hiệu rủi ro (RF-01..05, POS-01)."""
+
 import json
-import sys
 from pathlib import Path
 
 import pandas as pd
 
-ROOT_DIR = Path(__file__).resolve().parents[2]
-if str(ROOT_DIR) not in sys.path:
-    sys.path.insert(0, str(ROOT_DIR))
+from scripts.calculate_metrics import compute_flow_ttm, compute_yoy_growth
 
-from src.analysis.narrative import format_signal_message
-from src.metrics.ttm import compute_flow_ttm, compute_yoy_growth
-
+ROOT_DIR = Path(__file__).resolve().parent.parent
+TIERS_PATH = ROOT_DIR / "config" / "bank_tiers.json"
 THRESHOLDS_PATH = ROOT_DIR / "config" / "thresholds.json"
-METRICS_PATH = ROOT_DIR / "data" / "processed" / "bank_metrics.parquet"
-BENCHMARK_PATH = ROOT_DIR / "data" / "processed" / "peer_benchmark.parquet"
 STD_PATH = ROOT_DIR / "data" / "processed" / "standardized_statements.parquet"
-OUT_PATH = ROOT_DIR / "data" / "processed" / "risk_signals.parquet"
+METRICS_PATH = ROOT_DIR / "data" / "processed" / "bank_metrics.parquet"
+BENCHMARK_OUT = ROOT_DIR / "data" / "processed" / "peer_benchmark.parquet"
+SIGNALS_OUT = ROOT_DIR / "data" / "processed" / "risk_signals.parquet"
+
+BENCHMARK_COLS = [
+    "NIM", "NON_NII_TOI", "ROA", "ROE", "CIR",
+    "CREDIT_COST", "CREDIT_GROWTH", "DEPOSIT_GROWTH", "LDR_ANALYTICAL",
+]
 
 
-def load_thresholds() -> dict:
-    with open(THRESHOLDS_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)
+def format_signal_message(
+    rule_id: str,
+    rule_name: str,
+    status: str,
+    evidence: str,
+    limit_note: str,
+) -> str:
+    """Sinh thông điệp diễn giải tín hiệu sàng lọc kèm lưu ý giới hạn kết luận."""
+    if status == "INSUFFICIENT_DATA":
+        return (
+            f"[{rule_id} - {rule_name}] Không đủ dữ liệu để đánh giá. "
+            f"Chi tiết: {evidence}. (Lưu ý: không đồng nghĩa không có rủi ro)."
+        )
+    if status == "TRIGGERED":
+        return (
+            f"[{rule_id} - {rule_name}] Đã kích hoạt theo dữ liệu hiện có: {evidence}. "
+            f"Đây là tín hiệu cần xem xét thêm; {limit_note}"
+        )
+    return f"[{rule_id} - {rule_name}] Chưa kích hoạt ({evidence})."
+
+
+def run_peer_benchmark() -> pd.DataFrame:
+    """Tính trung vị nhóm, trung vị phân khúc, chênh lệch (pp) và thứ hạng theo từng kỳ."""
+    if not METRICS_PATH.exists():
+        raise FileNotFoundError(f"Chưa thấy {METRICS_PATH}. Hãy chạy calculate_metrics.py trước.")
+
+    metrics_df = pd.read_parquet(METRICS_PATH)
+    with open(TIERS_PATH, "r", encoding="utf-8") as f:
+        tiers_df = pd.DataFrame(json.load(f)["tiers"])[["ticker", "size_tier", "ownership", "business_model"]]
+
+    df = metrics_df.merge(tiers_df, on="ticker", how="left")
+
+    records = []
+    for period, p_grp in df.groupby("period"):
+        for metric in BENCHMARK_COLS:
+            valid_all = p_grp[p_grp[metric].notna()]
+            all_n = len(valid_all)
+            all_median = valid_all[metric].median() if all_n > 0 else float("nan")
+            ranks = p_grp[metric].rank(ascending=False, method="min")
+
+            for idx, row in p_grp.iterrows():
+                val = row[metric]
+                tier_name = row["size_tier"]
+                tier_valid = p_grp[(p_grp["size_tier"] == tier_name) & (p_grp[metric].notna())]
+                tier_n = len(tier_valid)
+                tier_median = tier_valid[metric].median() if tier_n > 0 else float("nan")
+
+                records.append({
+                    "ticker": row["ticker"],
+                    "period": period,
+                    "size_tier": tier_name,
+                    "metric": metric,
+                    "value": val,
+                    "tier_median": tier_median,
+                    "tier_sample_size": tier_n,
+                    "tier_sample_note": "Mẫu nhỏ (<3 ngân hàng)" if tier_n < 3 else "Đủ mẫu",
+                    "mvp_pool_median": all_median,
+                    "mvp_sample_size": all_n,
+                    "diff_vs_mvp_median": (val - all_median) if pd.notna(val) and pd.notna(all_median) else float("nan"),
+                    "rank_in_mvp": int(ranks.loc[idx]) if pd.notna(ranks.loc[idx]) else None,
+                })
+
+    out_df = pd.DataFrame(records)
+    out_df.to_parquet(BENCHMARK_OUT, index=False)
+    print(f"\nĐã lưu Peer Benchmark ({len(out_df)} dòng) ra: {BENCHMARK_OUT}")
+    return out_df
 
 
 def evaluate_bank_rules(
@@ -30,11 +96,11 @@ def evaluate_bank_rules(
     peer_cir_median: float,
     cfg: dict,
 ) -> list[dict]:
+    """Đánh giá 6 quy tắc sàng lọc cho một dòng ngân hàng-kỳ."""
     rules_cfg = cfg["rules"]
     version = cfg["version"]
     signals = []
 
-    # 1. RF-01: Chất lượng tài sản (thiếu NPL/LLR -> INSUFFICIENT_DATA)
     if rules_cfg["RF-01"]["enabled"]:
         if pd.isna(row.get("NPL")) or pd.isna(row.get("LLR")):
             status = "INSUFFICIENT_DATA"
@@ -52,13 +118,11 @@ def evaluate_bank_rules(
             "threshold_version": version,
         })
 
-    # 2. RF-02: Áp lực huy động tương đối
     if rules_cfg["RF-02"]["enabled"]:
         cg = row.get("CREDIT_GROWTH")
         dg = row.get("DEPOSIT_GROWTH")
         ldr = row.get("LDR_ANALYTICAL")
         prev_ldr = prev_yoy_row.get("LDR_ANALYTICAL") if prev_yoy_row is not None else float("nan")
-
         if pd.isna(cg) or pd.isna(dg) or pd.isna(ldr) or pd.isna(prev_ldr):
             status = "INSUFFICIENT_DATA"
             ev = "Thiếu dữ liệu tăng trưởng tín dụng, huy động hoặc LDR kỳ so sánh"
@@ -69,7 +133,6 @@ def evaluate_bank_rules(
             triggered = (gap >= th["credit_minus_deposit_pp"]) and (ldr_delta >= th["ldr_yoy_increase_pp"])
             status = "TRIGGERED" if triggered else "NOT_TRIGGERED"
             ev = f"Tăng trưởng tín dụng ({cg:.2f}%) - huy động ({dg:.2f}%) = {gap:+.2f} pp; LDR phân tích đổi {ldr_delta:+.2f} pp YoY (hiện tại {ldr:.2f}%)"
-
         signals.append({
             "rule_id": "RF-02",
             "rule_name": rules_cfg["RF-02"]["name"],
@@ -80,7 +143,6 @@ def evaluate_bank_rules(
             "threshold_version": version,
         })
 
-    # 3. RF-03: Suy giảm CASA (thiếu CASA/COF -> INSUFFICIENT_DATA)
     if rules_cfg["RF-03"]["enabled"]:
         status = "INSUFFICIENT_DATA"
         ev = "Thiếu dữ liệu thuyết minh CASA và COF"
@@ -94,7 +156,6 @@ def evaluate_bank_rules(
             "threshold_version": version,
         })
 
-    # 4. RF-04: Hiệu quả vận hành (CIR tăng trong khi TOI đi ngang hoặc giảm)
     if rules_cfg["RF-04"]["enabled"]:
         cir = row.get("CIR")
         prev_cir = prev_yoy_row.get("CIR") if prev_yoy_row is not None else float("nan")
@@ -108,7 +169,6 @@ def evaluate_bank_rules(
             triggered = (cir_delta >= th["cir_yoy_increase_pp"]) and (toi_yoy <= th["toi_yoy_max_pct"])
             status = "TRIGGERED" if triggered else "NOT_TRIGGERED"
             ev = f"CIR đổi {cir_delta:+.2f} pp YoY (hiện tại {cir:.2f}%), TOI TTM tăng {toi_yoy:+.2f}% YoY"
-
         signals.append({
             "rule_id": "RF-04",
             "rule_name": rules_cfg["RF-04"]["name"],
@@ -119,7 +179,6 @@ def evaluate_bank_rules(
             "threshold_version": version,
         })
 
-    # 5. RF-05: Chất lượng tăng trưởng lợi nhuận (LNST tăng nhanh hơn NII hoặc hoàn nhập dự phòng)
     if rules_cfg["RF-05"]["enabled"]:
         lnst_yoy = row.get("LNST_TTM_YOY")
         nii_yoy = row.get("NII_TTM_YOY")
@@ -133,7 +192,6 @@ def evaluate_bank_rules(
             triggered = (gap >= th["lnst_minus_nii_yoy_pp"]) or (cc < 0)
             status = "TRIGGERED" if triggered else "NOT_TRIGGERED"
             ev = f"LNST TTM ({lnst_yoy:+.2f}% YoY) so với Thu nhập lãi thuần TTM ({nii_yoy:+.2f}% YoY), Credit Cost={cc:.2f}%"
-
         signals.append({
             "rule_id": "RF-05",
             "rule_name": rules_cfg["RF-05"]["name"],
@@ -144,7 +202,6 @@ def evaluate_bank_rules(
             "threshold_version": version,
         })
 
-    # 6. POS-01: Tín hiệu tích cực (NIM cải thiện, ROA > median, CIR <= median)
     if rules_cfg["POS-01"]["enabled"]:
         nim = row.get("NIM")
         prev_nim = prev_yoy_row.get("NIM") if prev_yoy_row is not None else float("nan")
@@ -159,7 +216,6 @@ def evaluate_bank_rules(
             triggered = (nim_delta >= th["nim_yoy_increase_pp"]) and (roa >= peer_roa_median) and (cir <= peer_cir_median)
             status = "TRIGGERED" if triggered else "NOT_TRIGGERED"
             ev = f"NIM đổi {nim_delta:+.2f} pp YoY ({nim:.2f}%), ROA={roa:.2f}% (median {peer_roa_median:.2f}%), CIR={cir:.2f}% (median {peer_cir_median:.2f}%)"
-
         signals.append({
             "rule_id": "POS-01",
             "rule_name": rules_cfg["POS-01"]["name"],
@@ -173,17 +229,31 @@ def evaluate_bank_rules(
     return signals
 
 
-def run_rule_engine() -> pd.DataFrame:
-    cfg = load_thresholds()
+def run_rule_screening() -> pd.DataFrame:
+    """Chạy sàng lọc 6 quy tắc trên toàn bộ dữ liệu và xuất data/processed/risk_signals.parquet."""
+    with open(THRESHOLDS_PATH, "r", encoding="utf-8") as f:
+        cfg = json.load(f)
+
+    # Kiểm định nhanh: thiếu dữ liệu không kích hoạt cảnh báo giả
+    missing_check = {s["rule_id"]: s["status"] for s in evaluate_bank_rules(
+        pd.Series({"NPL": float("nan"), "LLR": float("nan"), "CREDIT_GROWTH": float("nan")}),
+        None, 1.5, 32.0, cfg
+    )}
+    if missing_check["RF-01"] != "INSUFFICIENT_DATA" or missing_check["RF-02"] != "INSUFFICIENT_DATA":
+        raise ValueError("Lỗi kiểm định nguyên tắc không kích hoạt cảnh báo khi thiếu dữ liệu.")
+
     metrics_df = pd.read_parquet(METRICS_PATH)
-    bench_df = pd.read_parquet(BENCHMARK_PATH)
+    bench_df = pd.read_parquet(BENCHMARK_OUT)
     std_df = pd.read_parquet(STD_PATH)
 
-    # Tính thêm tăng trưởng YoY của TOI TTM, NII TTM, LNST TTM từ standardized_statements
     flow_wide = std_df[std_df["item_code"].isin([
         "IS_TOTAL_OPERATING_INCOME", "IS_NET_INTEREST_INCOME", "IS_NET_PROFIT_AFTER_TAX"
-    ])].pivot_table(index=["ticker", "period", "fiscal_year", "fiscal_quarter"], columns="item_code", values="value", aggfunc="first").reset_index()
-    flow_wide = flow_wide.sort_values(["ticker", "fiscal_year", "fiscal_quarter"])
+    ])].pivot_table(
+        index=["ticker", "period", "fiscal_year", "fiscal_quarter"],
+        columns="item_code",
+        values="value",
+        aggfunc="first",
+    ).reset_index().sort_values(["ticker", "fiscal_year", "fiscal_quarter"])
 
     flow_yoy_list = []
     for _, grp in flow_wide.groupby("ticker", sort=False):
@@ -193,11 +263,9 @@ def run_rule_engine() -> pd.DataFrame:
         g["LNST_TTM_YOY"] = compute_yoy_growth(compute_flow_ttm(g["IS_NET_PROFIT_AFTER_TAX"]))
         flow_yoy_list.append(g[["ticker", "period", "TOI_TTM_YOY", "NII_TTM_YOY", "LNST_TTM_YOY"]])
 
-    flow_yoy_df = pd.concat(flow_yoy_list, ignore_index=True)
-    df = metrics_df.merge(flow_yoy_df, on=["ticker", "period"], how="left")
+    df = metrics_df.merge(pd.concat(flow_yoy_list, ignore_index=True), on=["ticker", "period"], how="left")
     df = df.sort_values(["ticker", "fiscal_year", "fiscal_quarter"]).reset_index(drop=True)
 
-    # Tra cứu trung vị ROA, CIR theo kỳ
     medians = bench_df[bench_df["metric"].isin(["ROA", "CIR"])].pivot_table(
         index="period", columns="metric", values="mvp_pool_median", aggfunc="first"
     )
@@ -212,15 +280,14 @@ def run_rule_engine() -> pd.DataFrame:
             roa_med = medians.loc[p, "ROA"] if p in medians.index and "ROA" in medians.columns else float("nan")
             cir_med = medians.loc[p, "CIR"] if p in medians.index and "CIR" in medians.columns else float("nan")
 
-            sigs = evaluate_bank_rules(row, prev_row, roa_med, cir_med, cfg)
-            for s in sigs:
-                s["ticker"] = ticker
-                s["period"] = p
-                all_signals.append(s)
+            for sig in evaluate_bank_rules(row, prev_row, roa_med, cir_med, cfg):
+                sig["ticker"] = ticker
+                sig["period"] = p
+                all_signals.append(sig)
 
     out_df = pd.DataFrame(all_signals)
-    out_df.to_parquet(OUT_PATH, index=False)
-    print(f"Đã lưu Risk Signals ({len(out_df)} dòng) ra: {OUT_PATH}\n")
+    out_df.to_parquet(SIGNALS_OUT, index=False)
+    print(f"Đã lưu Risk Signals ({len(out_df)} dòng) ra: {SIGNALS_OUT}\n")
 
     latest_p = out_df["period"].max()
     triggered_latest = out_df[(out_df["period"] == latest_p) & (out_df["status"] == "TRIGGERED")]
@@ -234,4 +301,5 @@ def run_rule_engine() -> pd.DataFrame:
 
 
 if __name__ == "__main__":
-    run_rule_engine()
+    run_peer_benchmark()
+    run_rule_screening()

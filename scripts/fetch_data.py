@@ -1,3 +1,5 @@
+"""Bước 1: Lấy dữ liệu BCTC hợp nhất theo quý từ vnstock (fhsc) và chuẩn hóa sang tỷ VNĐ."""
+
 import json
 import uuid
 from datetime import datetime, timezone
@@ -9,33 +11,36 @@ from vnstock import Fundamental
 
 load_dotenv()
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-CONFIG_PATH = BASE_DIR / "config" / "banks.json"
-RAW_DIR = BASE_DIR / "data" / "raw"
-PROCESSED_DIR = BASE_DIR / "data" / "processed"
+ROOT_DIR = Path(__file__).resolve().parent.parent
+CONFIG_PATH = ROOT_DIR / "config" / "banks.json"
+RAW_DIR = ROOT_DIR / "data" / "raw"
+PROCESSED_DIR = ROOT_DIR / "data" / "processed"
 
 RAW_DIR.mkdir(parents=True, exist_ok=True)
 PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 
-# Lấy từ 2022-Q4 trở đi (đủ 16 quý gần nhất -> vượt mức tối thiểu 15 quý)
+# Lấy từ 2022-Q4 trở đi (đủ 16 quý gần nhất -> tạo >= 12 kỳ TTM liên tục)
 MIN_PERIOD = "2022-Q4"
 
 
-def load_mvp_banks() -> list[dict]:
+def load_active_banks() -> list[dict]:
+    """Đọc danh sách ngân hàng đang kích hoạt từ config/banks.json."""
     with open(CONFIG_PATH, "r", encoding="utf-8") as f:
         data = json.load(f)
     return [b for b in data["mvp_banks"] if b.get("active", True)]
 
 
 def parse_period(period_str: str) -> tuple[int, int]:
+    """Tách chuỗi kỳ báo cáo dạng 'YYYY-Qn' thành (năm, quý)."""
     year_str, q_str = period_str.split("-Q")
     return int(year_str), int(q_str)
 
 
-def run_etl(source: str = "fhsc") -> None:
+def run_fetch_and_standardize(source: str = "fhsc") -> None:
+    """Tải BCTC 3 bảng (CĐKT, KQKD, LCTT) và chuẩn hóa thành standardized_statements.parquet."""
     run_id = str(uuid.uuid4())[:8]
     retrieved_at = datetime.now(timezone.utc).isoformat()
-    banks = load_mvp_banks()
+    banks = load_active_banks()
     fun = Fundamental()
 
     all_standardized = []
@@ -47,7 +52,7 @@ def run_etl(source: str = "fhsc") -> None:
         "banks": {},
     }
 
-    print(f"=== BẮT ĐẦU ETL (run_id={run_id}, nguồn={source}) ===\n")
+    print(f"=== BẮT ĐẦU TẢI & CHUẨN HÓA DỮ LIỆU (run_id={run_id}, nguồn={source}) ===\n")
 
     for bank in banks:
         ticker = bank["ticker"]
@@ -65,11 +70,9 @@ def run_etl(source: str = "fhsc") -> None:
             bank_periods = set()
 
             for stmt_type, df in statements.items():
-                # 1. Lưu Raw Layer (giữ nguyên toàn bộ gốc từ nguồn)
                 raw_path = RAW_DIR / f"{ticker}_{stmt_type}.parquet"
                 df.to_parquet(raw_path, index=False)
 
-                # 2. Lọc cửa sổ từ MIN_PERIOD trở đi và chuẩn hóa sang Standardized Layer
                 df_sub = df[df["period"] >= MIN_PERIOD].copy()
                 if df_sub.empty:
                     continue
@@ -88,7 +91,6 @@ def run_etl(source: str = "fhsc") -> None:
                     "item_name": df_sub["name"],
                     "order": df_sub["order"],
                     "level": df_sub["level"],
-                    # Quy đổi từ VNĐ sang tỷ VNĐ
                     "value": pd.to_numeric(df_sub["value"], errors="coerce") / 1e9,
                     "raw_value": pd.to_numeric(df_sub["value"], errors="coerce"),
                     "raw_unit": df_sub["unit"],
@@ -121,13 +123,13 @@ def run_etl(source: str = "fhsc") -> None:
         final_df = pd.concat(all_standardized, ignore_index=True)
         std_path = PROCESSED_DIR / "standardized_statements.parquet"
         final_df.to_parquet(std_path, index=False)
-        print(f"\nĐã lưu Standardized Layer: {std_path} ({len(final_df)} dòng)")
+        print(f"\nĐã lưu dữ liệu chuẩn hóa: {std_path} ({len(final_df)} dòng)")
 
     log_path = PROCESSED_DIR / "etl_run_log.json"
     with open(log_path, "w", encoding="utf-8") as f:
         json.dump(run_log, f, ensure_ascii=False, indent=2)
-    print(f"Đã lưu log ETL: {log_path}")
+    print(f"Đã lưu nhật ký tải dữ liệu: {log_path}")
 
 
 if __name__ == "__main__":
-    run_etl()
+    run_fetch_and_standardize()

@@ -1,12 +1,16 @@
+# Nguồn dữ liệu BCTC (tùy chọn, chỉ cần khi chạy fetch_data.py để tải kỳ mới)
 --extra-index-url https://vnstocks.com/api/packages
 vnstock==6.0.2
 vnstock-oapi==0.1.3
+python-dotenv
+
+# Xử lý dữ liệu & tính toán chỉ số tài chính
 pandas
 numpy
 pyarrow
 rapidfuzz
-pytest
-streamlit
+
+# Trực quan hóa, Dashboard & Xuất báo cáo Excel
 plotly
+streamlit
 openpyxl
-python-dotenv

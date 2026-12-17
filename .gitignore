@@ -2,10 +2,13 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+.ipynb_checkpoints/
+.vscode/
 .env
 *.key
 .streamlit/secrets.toml
 data/raw/*
 !data/raw/.gitkeep
 *.xlsx
+!reports/*.xlsx
 *.log

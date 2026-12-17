@@ -1,20 +1,20 @@
+"""Bước 5: Xuất báo cáo phân tích Excel 7 sheet giữ nguyên ô trống cho dữ liệu thiếu."""
+
 import io
 import json
-import sys
 from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
 
-ROOT_DIR = Path(__file__).resolve().parents[2]
-if str(ROOT_DIR) not in sys.path:
-    sys.path.insert(0, str(ROOT_DIR))
-
+ROOT_DIR = Path(__file__).resolve().parent.parent
 PROCESSED_DIR = ROOT_DIR / "data" / "processed"
 METRICS_REG_PATH = ROOT_DIR / "config" / "metric_definitions.json"
+REPORTS_DIR = ROOT_DIR / "reports"
 
 
 def build_excel_report_bytes(selected_ticker: str, selected_period: str) -> bytes:
+    """Tạo file Excel 7 sheet dưới dạng bytes để tải từ Dashboard hoặc lưu ra thư mục reports/."""
     metrics_df = pd.read_parquet(PROCESSED_DIR / "bank_metrics.parquet")
     bench_df = pd.read_parquet(PROCESSED_DIR / "peer_benchmark.parquet")
     signals_df = pd.read_parquet(PROCESSED_DIR / "risk_signals.parquet")
@@ -49,7 +49,6 @@ def build_excel_report_bytes(selected_ticker: str, selected_period: str) -> byte
             "Methodology": meth_df,
         }
         for sheet_name, df_sheet in sheets.items():
-            # Giữ nguyên NaN thành ô trống, tuyệt đối không điền 0
             df_sheet.to_excel(writer, sheet_name=sheet_name, index=False, startrow=2)
             ws = writer.sheets[sheet_name]
             ws["A1"] = f"VN-BankPulse Analytics | Thời điểm tạo: {generated_at} | Kỳ: {selected_period}"
@@ -57,8 +56,17 @@ def build_excel_report_bytes(selected_ticker: str, selected_period: str) -> byte
     return output.getvalue()
 
 
+def export_latest_report(selected_ticker: str = "VCB") -> Path:
+    """Xuất file Excel báo cáo mẫu kỳ mới nhất vào thư mục reports/."""
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    metrics_df = pd.read_parquet(PROCESSED_DIR / "bank_metrics.parquet")
+    latest_period = str(metrics_df["period"].max())
+    period_tag = latest_period.replace("-", "")
+    out_file = REPORTS_DIR / f"VN_BankPulse_Report_{period_tag}.xlsx"
+    out_file.write_bytes(build_excel_report_bytes(selected_ticker, latest_period))
+    print(f"Đã xuất báo cáo Excel 7 sheet: {out_file}")
+    return out_file
+
+
 if __name__ == "__main__":
-    data = build_excel_report_bytes("VCB", "2026-Q3")
-    out_file = ROOT_DIR / "VN_BankPulse_Report_2026Q3.xlsx"
-    out_file.write_bytes(data)
-    print(f"Đã xuất thử file Excel 7 sheet: {out_file}")
+    export_latest_report()
